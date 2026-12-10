@@ -1,0 +1,10 @@
+# Editor and OS files
+.DS_Store
+*.swp
+*~
+.vscode/
+.idea/
+
+# Backups of the MOTD script
+*.old
+*.bak
