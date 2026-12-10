@@ -1,7 +1,10 @@
 #!/bin/bash
+# Version 2.0.0-beta.1 - still in testing, but should be fine: validated against simulated smartctl responses, not yet proven on production hardware.
+# Fork of v1.0.0 (main branch); changes are listed in CHANGELOG.md and docs/v2-changes.md.
 # /etc/update-motd.d/90-smart-health
 # SMART storage health MOTD with PASS/SUSPECT/FAIL/STANDBY/TIMEOUT labels
 # NVMe-aware: ATA-specific deep checks skipped on NVMe devices
+# Runs as root via pam_motd on SSH login; results are cached for CACHE_AGE seconds.
 
 set -euo pipefail
 shopt -s nullglob
@@ -15,11 +18,25 @@ CACHE_AGE=300
 WAKE_STANDBY_FOR_CHECK=1
 
 HEALTH_TIMEOUT_SECONDS=8
+# A disk woken from standby needs time to spin up (2.5" HDDs: often 5-10 s).
+# These apply only to disks that were asleep, so a normal spin-up is not flagged.
+WAKE_TIMEOUT_SECONDS=20
+SLOW_WAKE_MS=15000
 SMART_INFO_TIMEOUT_SECONDS=10
 SMART_DETAIL_TIMEOUT_SECONDS=12
 SLOW_HEALTH_MS=4000
 
 SCRIPT_START=$(date +%s)
+
+# smartctl needs root. When run by a normal user, show the last cached result instead of failing.
+if [[ $EUID -ne 0 ]]; then
+    if [[ -r "$CACHE_FILE" ]]; then
+        cat "$CACHE_FILE"
+    else
+        echo "SMART Storage Health: no cached result yet (run as root to refresh)"
+    fi
+    exit 0
+fi
 
 if [[ -f "$CACHE_FILE" ]]; then
     CACHE_TIME=$(stat -c %Y "$CACHE_FILE" 2>/dev/null || echo 0)
@@ -31,17 +48,16 @@ if [[ -f "$CACHE_FILE" ]]; then
     fi
 fi
 
-TMP_FILE="$(mktemp)"
+# Temp file next to the cache so the final mv is an atomic rename.
+TMP_FILE="$(mktemp "${CACHE_FILE}.XXXXXX")"
 trap 'rm -f "$TMP_FILE"' EXIT
 
 getModel() {
-    local output model rc
+    local output model
 
-    output="$(timeout "$SMART_INFO_TIMEOUT_SECONDS" smartctl -i "$@" 2>/dev/null)" && rc=0 || rc=$?
-
-    if [[ $rc -ne 0 ]]; then
-        return 1
-    fi
+    # Do not skip the device when smartctl -i returns non-zero: a failing disk is
+    # exactly the one whose identify query errors out, and it must stay visible.
+    output="$(timeout --kill-after=2s "$SMART_INFO_TIMEOUT_SECONDS" smartctl -i "$@" 2>/dev/null)" || true
 
     model="$(awk -F: '
         /Device Model|Model Number|Product/ {
@@ -90,12 +106,13 @@ appendReason() {
 
 classifyDevice() {
     local args=("$@")
-    local standbyOutput standbyRc
+    local standbyOutput
     local healthOutput healthRc
     local attrOutput attrRc
     local errorOutput errorRc
     local selftestOutput selftestRc
     local startMs endMs elapsedMs
+    local healthTimeout="$HEALTH_TIMEOUT_SECONDS" slowMs="$SLOW_HEALTH_MS"
     local statusRank=0
     local reason=""
     local wasStandby=0
@@ -109,8 +126,7 @@ classifyDevice() {
 
     # First check whether the disk is asleep (ATA-specific, no-ops on NVMe).
     set +e
-    standbyOutput="$(timeout 5 smartctl -n standby -H "${args[@]}" 2>&1)"
-    standbyRc=$?
+    standbyOutput="$(timeout --kill-after=2s 5 smartctl -n standby -H "${args[@]}" 2>&1)"
     set -e
 
     if grep -qi 'Device is in STANDBY mode' <<< "$standbyOutput"; then
@@ -120,13 +136,16 @@ classifyDevice() {
             printf "STANDBY|notWoken"
             return 0
         fi
+
+        healthTimeout="$WAKE_TIMEOUT_SECONDS"
+        slowMs="$SLOW_WAKE_MS"
     fi
 
     # Full SMART health check, timed.
     startMs="$(date +%s%3N)"
 
     set +e
-    healthOutput="$(timeout --kill-after=2s "${HEALTH_TIMEOUT_SECONDS}s" smartctl -H "${args[@]}" 2>&1)"
+    healthOutput="$(timeout --kill-after=2s "${healthTimeout}s" smartctl -H "${args[@]}" 2>&1)"
     healthRc=$?
     set -e
 
@@ -142,12 +161,20 @@ classifyDevice() {
         return 0
     fi
 
-    if (( healthRc & 8 )) || grep -Eiq 'FAILED|failure prediction threshold exceeded' <<< "$healthOutput"; then
+    # Exit-code bit 3 (value 8) = SMART says the disk is failing. Otherwise read only the
+    # verdict line: "WHEN_FAILED" table headers and error text such as "... failed" are not verdicts.
+    if (( healthRc & 8 )) || grep -Eq 'self-assessment test result: FAILED|SMART Health Status: .*(FAILURE|PREDICTION)' <<< "$healthOutput"; then
         printf "FAIL|smartHealthFailed"
         return 0
     fi
 
-    if [[ "$elapsedMs" -ge "$SLOW_HEALTH_MS" ]]; then
+    # Exit-code bit 1 (value 2) = device could not be opened (unplugged, unsupported USB bridge...).
+    if (( healthRc & 2 )); then
+        printf "SUSPECT|smartUnavailable(rc=%s)" "$healthRc"
+        return 0
+    fi
+
+    if [[ "$elapsedMs" -ge "$slowMs" ]]; then
         statusRank=1
 
         if [[ "$wasStandby" -eq 1 ]]; then
@@ -157,7 +184,7 @@ classifyDevice() {
         fi
     fi
 
-    if ! grep -Eiq 'PASSED|OK' <<< "$healthOutput"; then
+    if ! grep -Eq 'self-assessment test result: PASSED|SMART Health Status: OK' <<< "$healthOutput"; then
         statusRank=1
         reason="$(appendReason "$reason" "healthOutputUnclear")"
     fi
@@ -165,7 +192,7 @@ classifyDevice() {
     # Attribute checks -- ATA only (NVMe SMART output format differs).
     if [[ "$isNvme" -eq 0 ]]; then
         set +e
-        attrOutput="$(timeout "$SMART_DETAIL_TIMEOUT_SECONDS" smartctl -A "${args[@]}" 2>&1)"
+        attrOutput="$(timeout --kill-after=2s "$SMART_DETAIL_TIMEOUT_SECONDS" smartctl -A "${args[@]}" 2>&1)"
         attrRc=$?
         set -e
 
@@ -213,7 +240,7 @@ classifyDevice() {
 
         # Error-log history check -- ATA only.
         set +e
-        errorOutput="$(timeout "$SMART_DETAIL_TIMEOUT_SECONDS" smartctl -l error "${args[@]}" 2>&1)"
+        errorOutput="$(timeout --kill-after=2s "$SMART_DETAIL_TIMEOUT_SECONDS" smartctl -l error "${args[@]}" 2>&1)"
         errorRc=$?
         set -e
 
@@ -227,7 +254,7 @@ classifyDevice() {
 
         # Latest self-test check -- ATA only.
         set +e
-        selftestOutput="$(timeout "$SMART_DETAIL_TIMEOUT_SECONDS" smartctl -l selftest "${args[@]}" 2>&1)"
+        selftestOutput="$(timeout --kill-after=2s "$SMART_DETAIL_TIMEOUT_SECONDS" smartctl -l selftest "${args[@]}" 2>&1)"
         selftestRc=$?
         set -e
 
@@ -254,7 +281,7 @@ classifyDevice() {
 }
 
 {
-    echo "SMART Storage Health"
+    echo "SMART Storage Health (v2.0 beta)"
     echo "Updated: $(date '+%Y-%m-%d %H:%M:%S')"
     echo "------------------------------------------------------------"
     echo "STORAGE DEVICE STATUS (SMART):"
@@ -280,7 +307,7 @@ classifyDevice() {
         Dev="${SmartCtlArgs[0]}"
         [[ -b "$Dev" ]] || continue
 
-        Model="$(getModel "${SmartCtlArgs[@]}")" || continue
+        Model="$(getModel "${SmartCtlArgs[@]}")"
 
         Result="$(classifyDevice "${SmartCtlArgs[@]}")"
 
@@ -307,7 +334,7 @@ classifyDevice() {
 
         printf "%-10s %-36s %-9s %s\n" "$(basename "$Dev")" "$Model" "$Status" "$Reason"
         DriveCount=$((DriveCount + 1))
-    done < <(timeout 10 smartctl --scan-open 2>/dev/null || true)
+    done < <(timeout --kill-after=2s 10 smartctl --scan-open 2>/dev/null || true)
 
     if [[ $DriveCount -eq 0 ]]; then
         echo "(No SMART-capable SATA/SAS storage devices detected)"
@@ -354,7 +381,9 @@ classifyDevice() {
 
     echo
 
-    if [[ $FailCount -gt 0 || $TimeoutCount -gt 0 ]]; then
+    if [[ $((DriveCount + NvmeCount)) -eq 0 ]]; then
+        echo "Summary: WARNING: no storage devices could be checked (is smartmontools installed?)"
+    elif [[ $FailCount -gt 0 || $TimeoutCount -gt 0 ]]; then
         echo "Summary: ALERT: $FailCount failed, $TimeoutCount timeout, $SuspectCount suspect, $StandbyCount standby"
     elif [[ $SuspectCount -gt 0 ]]; then
         echo "Summary: ALERT: $SuspectCount suspect storage device(s), $StandbyCount standby"

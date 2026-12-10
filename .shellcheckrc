@@ -1,4 +1,2 @@
-# The original installer has no shebang line; lint every script as bash.
+# Lint every script as bash.
 shell=bash
-# v1.0.0 has one known unused variable (standbyRc in classifyDevice); it is removed on the v2.0 branch.
-disable=SC2034

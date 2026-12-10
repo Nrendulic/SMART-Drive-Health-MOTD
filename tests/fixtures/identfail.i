@@ -1,0 +1,1 @@
+Device Model:     WDC WD10JPVX-22JC3T0

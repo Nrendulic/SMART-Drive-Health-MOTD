@@ -1,195 +1,116 @@
-# MyServer SMART Sentinel
+# smartd and hdparm companion setup
 
-Short reference for the SMART and HDD power-management setup on `myserver`.
+These are reference notes for the SMART monitoring and HDD power-management setup that the MOTD check runs alongside. The MOTD script shows drive health when you log in. `smartd` runs scheduled self-tests and emails alerts when nobody is logged in.
 
-## Installed Components
+## Components
 
-- SMART monitoring is handled by `smartmontools` / `smartd`.
-- HDD power-management settings are handled by `hdparm`.
-- `hdparm` is not a long-running service on this system.
-- `/etc/hdparm.conf` is applied by udev when block devices are added.
-
-Relevant udev rule:
+- SMART monitoring: `smartmontools` / `smartd`.
+- HDD power management: `hdparm`. It is not a long-running service. `/etc/hdparm.conf` is applied by udev whenever a block device is added:
 
 ```text
-/lib/udev/rules.d/85-hdparm.rules
 /usr/lib/udev/rules.d/85-hdparm.rules
-```
-
-Rule behavior:
-
-```text
 ACTION=="add", SUBSYSTEM=="block", KERNEL=="[sh]d[a-z]", RUN+="/lib/udev/hdparm"
 ```
 
-Manual apply command:
+To apply the settings to a drive without rebooting:
 
 ```bash
 sudo DEVNAME=/dev/sda /lib/udev/hdparm
-sudo DEVNAME=/dev/sdb /lib/udev/hdparm
-sudo DEVNAME=/dev/sdf /lib/udev/hdparm
 ```
 
-## 2.5-inch HDD hdparm Policy
+## 2.5-inch HDD power policy
 
-These drives were changed from aggressive laptop-style power management to a balanced policy.
-
-Current target:
+Laptop-class 2.5" drives often ship with aggressive power management that parks the heads every few seconds. Moving them to a balanced policy cuts head-park wear:
 
 ```text
-APM level: 127
-Standby timeout: 242 = 1 hour
+-B 127 = least aggressive APM level that still allows spin-down
+-S 242 = spin down after 1 hour of idle
 ```
 
-Meaning:
-
-```text
--B 127 = least aggressive APM value that still permits spin-down
--S 242 = spin down after 1 hour of true idle
-```
-
-Drives configured:
-
-```text
-/dev/disk/by-id/ata-WDC_WD10JPVX-22JC3T0_WD-WP92C97Y5948
-/dev/disk/by-id/ata-WDC_WD5000LPCX-24VHAT0_WD-WWF1J40W5N07
-/dev/disk/by-id/ata-ST9750422AS_7UZ2QKGN
-```
-
-Recommended `/etc/hdparm.conf` entries:
+`/etc/hdparm.conf`: refer to each drive by its stable `/dev/disk/by-id/` name, never by `/dev/sdX`. `sdX` names can change between boots.
 
 ```conf
-/dev/disk/by-id/ata-WDC_WD10JPVX-22JC3T0_WD-WP92C97Y5948 {
-    apm = 127
-    spindown_time = 242
-}
-
-/dev/disk/by-id/ata-WDC_WD5000LPCX-24VHAT0_WD-WWF1J40W5N07 {
-    apm = 127
-    spindown_time = 242
-}
-
-/dev/disk/by-id/ata-ST9750422AS_7UZ2QKGN {
+/dev/disk/by-id/ata-<MODEL>_<SERIAL> {
     apm = 127
     spindown_time = 242
 }
 ```
+
+Find the IDs with `ls -l /dev/disk/by-id/ | grep -v part`.
 
 Verify:
 
 ```bash
-for d in /dev/sda /dev/sdb /dev/sdf; do
+for d in /dev/sda /dev/sdb; do
   echo "===== $d ====="
-  sudo hdparm -B "$d"
-  sudo hdparm -C "$d"
-  sudo smartctl -A "$d" | egrep 'Start_Stop_Count|Load_Cycle_Count|Power_On_Hours'
+  sudo hdparm -B "$d"     # APM level
+  sudo hdparm -C "$d"     # active/idle or standby
+  sudo smartctl -A "$d" | grep -E 'Start_Stop_Count|Load_Cycle_Count|Power_On_Hours'
 done
 ```
 
-## smartd Configuration
+If disks spin down, consider `WAKE_STANDBY_FOR_CHECK=0` in the MOTD script. Then a login won't wake them.
 
-Current monitoring style:
+## smartd configuration
+
+`/etc/smartd.conf`:
 
 ```conf
-DEVICESCAN -a -o on -S on -W 4,45,55 -r 5! -r 187! -r 188! -r 197! -r 198! -s (S/../.././03|L/../(01|15)/./04) -m yourAlertEmail@example.com -M daily -M exec /usr/bin/mail
+DEVICESCAN -a -o on -S on -W 4,45,55 -r 5! -r 187! -r 188! -r 197! -r 198! -s (S/../.././03|L/../(01|15)/./04) -m you@example.com -M daily -M exec /usr/bin/mail
 ```
 
-Important behavior:
+| Option | Meaning |
+|---|---|
+| `-a` | Monitor health, attributes, error log and self-test log |
+| `-o on` | Enable automatic offline data collection |
+| `-S on` | Enable attribute autosave |
+| `-W 4,45,55` | Report temperature changes of 4 °C, warn at 45 °C, critical at 55 °C |
+| `-r ID!` | Report changes to these attributes, and treat a change as critical |
+| `-s (S/../.././03\|L/../(01\|15)/./04)` | Short self-test daily at 03:00; long self-test on the 1st and 15th at 04:00 |
+| `-m` / `-M daily` | Alert recipient; repeat the email daily while a problem persists |
+
+## The attributes that matter most
 
 ```text
--a      = broad SMART monitoring
--o on   = enable automatic offline data collection where supported
--S on   = enable SMART attribute autosave
--W 4,45,55 = report temp changes of 4C, warn at 45C, critical at 55C
--s      = schedule SMART self-tests
--m      = alert recipient
--M daily = daily reminder behavior for persistent alerts
+5   Reallocated_Sector_Ct    rising = the drive is remapping bad sectors
+187 Reported_Uncorrect       errors ECC could not recover
+188 Command_Timeout          aborted commands (also caused by cables/power)
+197 Current_Pending_Sector   unreadable sectors waiting to be remapped
+198 Offline_Uncorrectable    sectors that failed during offline scans
 ```
 
-Self-test schedule:
+The strongest signs of a failing drive:
+
+- `Current_Pending_Sector > 0`
+- `Offline_Uncorrectable > 0`
+- `Reallocated_Sector_Ct` that keeps rising
+- new entries in the error log
+- a failed long self-test
+- an overall SMART health of `FAILED`
+
+## Reading smartctl exit codes
+
+`smartctl` exit codes are a bitmask. A non-zero exit code does not mean the drive is failing.
 
 ```text
-Short test: daily at 03:00
-Long test: day 1 and day 15 of each month at 04:00
+bit 1 (2)  = device could not be opened
+bit 3 (8)  = SMART health says the disk is failing
+bit 6 (64) = the device error log contains (possibly old) errors
 ```
 
-## Watched SMART Attributes
-
-Important attributes being watched:
-
-```text
-5   Reallocated_Sector_Ct
-187 Reported_Uncorrect
-188 Command_Timeout
-197 Current_Pending_Sector
-198 Offline_Uncorrectable
-```
-
-Most important failure indicators:
-
-```text
-Current_Pending_Sector > 0
-Offline_Uncorrectable > 0
-Reallocated_Sector_Ct increasing
-new SMART error-log entries
-failed long self-test
-SMART overall-health = FAILED
-```
-
-## smartctl Exit-Code Warning
-
-Do not treat every non-zero `smartctl` exit code as drive failure.
-
-`smartctl` exit codes are bitmasks.
-
-Important bits:
-
-```text
-bit 3 / value 8  = SMART health says disk is failing
-bit 6 / value 64 = device error log contains historical errors
-```
-
-Example:
-
-```text
-smartctlExitCode=64
-```
-
-This means historical device error-log records exist. It does not necessarily mean current SMART health is failed.
-
-For login/MOTD health checks, only mark `FAIL` when SMART health itself fails:
+For example, `smartctl` returning `64` means historical errors are logged, while current health may still be `PASSED`. Watch such a drive, but don't treat it as failed.
 
 ```bash
-sudo smartctl -q silent -H /dev/sdf
+sudo smartctl -q silent -H /dev/sda
 status=$?
-
-if (( status & 8 )); then
-  echo "FAIL"
-else
-  echo "PASS"
-fi
+if (( status & 8 )); then echo "FAIL"; else echo "PASS"; fi
 ```
 
-## Current Drive Notes
-
-- `/dev/sdf` currently reports SMART health `PASSED`.
-- `/dev/sdf` has historical errors, so it should be watched but not treated as currently failed based on exit code `64` alone.
-- The failing USB drive may correctly report failure, but verify by stable identity, not only `/dev/sdX` name.
-- `/dev/sdX` names can change. Prefer `/dev/disk/by-id/...` for persistent config.
-
-## Mail Testing
-
-Test mail independently from SMART:
+## Testing email alerts
 
 ```bash
-echo "test from myserver" | /usr/bin/mail -s "smartd mail test from myserver" yourAlertEmail@example.com
-```
-
-Check SMART/mail logs:
-
-```bash
+echo "test from $(hostname)" | /usr/bin/mail -s "smartd mail test from $(hostname)" you@example.com
 sudo journalctl -u smartd -u smartmontools --since "2 hours ago" --no-pager
-sudo journalctl --since "2 hours ago" | grep -iE 'smartd|mail|postfix|exim|msmtp|ssmtp|sendmail|fail|error'
 ```
 
-Use `-M test` temporarily in `smartd.conf` only when validating alert delivery, then remove it.
+To check that alerts are delivered end to end, add `-M test` to the `smartd.conf` line temporarily, restart `smartd`, then remove it again.

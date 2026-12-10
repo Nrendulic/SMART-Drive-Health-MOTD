@@ -2,15 +2,18 @@ SCRIPT      := src/90-smart-health
 MOTD_DIR    := /etc/update-motd.d
 TARGET      := $(DESTDIR)$(MOTD_DIR)/90-smart-health
 CACHE_FILE  := /var/cache/smart-motd-status.txt
-SHELL_FILES := $(SCRIPT) scripts/install-smart-motd.sh scripts/uninstall-smart-motd.sh
+SHELL_FILES := $(SCRIPT) scripts/install-smart-motd.sh scripts/uninstall-smart-motd.sh tests/run-tests.sh tests/mock/smartctl
 
-.PHONY: help lint install uninstall check
+.PHONY: help lint test install uninstall check
 
 help: ## Show available targets
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
 
 lint: ## Run ShellCheck on all scripts
 	shellcheck $(SHELL_FILES)
+
+test: ## Run the simulated-drive test suite (no root or disks needed)
+	tests/run-tests.sh
 
 install: ## Install the MOTD script (run with sudo)
 	install -D -o root -g root -m 755 $(SCRIPT) $(TARGET)

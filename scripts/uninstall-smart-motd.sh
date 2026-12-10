@@ -1,6 +1,7 @@
 #!/bin/bash
+# Version 2.0.0-beta.1 - still in testing, but should be fine: validated against simulated smartctl responses, not yet proven on production hardware.
 # Uninstall script for SMART MOTD health check
-# Usage: sudo ./uninstall-smart-motd.sh
+# Usage: sudo scripts/uninstall-smart-motd.sh
 
 set -euo pipefail
 
@@ -35,7 +36,7 @@ fi
 if grep -q "pam_motd.so" /etc/pam.d/sshd 2>/dev/null; then
     echo "Note: PAM MOTD is still enabled in /etc/pam.d/sshd."
 else
-    echo "Note: PAM MOTD disabled in /etc/pam.d/sshd."
+    echo "Note: pam_motd.so not found in /etc/pam.d/sshd (MOTD scripts may not run on SSH login)."
 fi
 
 echo "Uninstall complete. Reconnect via SSH to verify."

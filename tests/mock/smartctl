@@ -1,0 +1,28 @@
+#!/bin/bash
+# Mock smartctl for tests: replays tests/fixtures/<device-basename>.<section>
+# Optional per-section files: .rc (exit code), .sleep (seconds to stall).
+# <device>.asleep makes the "-n standby" probe report STANDBY.
+set -u
+dev=""
+for a in "$@"; do [[ $a == /dev/* ]] && { dev=$a; break; }; done
+b=$(basename "${dev:-none}")
+sec=""
+case " $* " in
+    *" --scan-open "*) cat "$MOCKDIR/scan" 2>/dev/null; exit 0 ;;
+    *" -n standby "*) sec=standby ;;
+    *" -H "*) sec=H ;;
+    *" -A "*) sec=A ;;
+    *" -i "*) sec=i ;;
+    *" -l error "*) sec=error ;;
+    *" -l selftest "*) sec=selftest ;;
+esac
+if [[ $sec == standby ]]; then
+    if [[ -f "$MOCKDIR/$b.asleep" ]]; then
+        echo "Device is in STANDBY mode, exit(2)"
+        exit 2
+    fi
+    sec=H
+fi
+[[ -f "$MOCKDIR/$b.$sec.sleep" ]] && sleep "$(cat "$MOCKDIR/$b.$sec.sleep")"
+[[ -f "$MOCKDIR/$b.$sec" ]] && cat "$MOCKDIR/$b.$sec"
+exit "$(cat "$MOCKDIR/$b.$sec.rc" 2>/dev/null || echo 0)"

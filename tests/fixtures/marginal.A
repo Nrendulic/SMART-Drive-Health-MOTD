@@ -1,0 +1,7 @@
+ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_FAILED RAW_VALUE
+  5 Attr_5 0x0033 100 100 010 Pre-fail Always - 0
+187 Attr_187 0x0033 100 100 010 Pre-fail Always - 0
+188 Attr_188 0x0033 100 100 010 Pre-fail Always - 0
+197 Attr_197 0x0033 100 100 010 Pre-fail Always - 0
+198 Attr_198 0x0033 100 100 010 Pre-fail Always - 0
+199 Attr_199 0x0033 100 100 010 Pre-fail Always - 0
