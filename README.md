@@ -31,7 +31,7 @@ Summary: ALERT: 1 failed, 0 timeout, 1 suspect, 0 standby
 | Branch | Version | Status |
 |---|---|---|
 | `main` | **1.0.0** | Stable: the version running in production |
-| [`v2.0`](../../tree/v2.0) | **2.0.0-beta.1** | **Still in testing, but it should be fine.** It fixes the known issues listed below. It has been validated against simulated drive responses and is not yet proven on production hardware |
+| [`v2.0`](../../tree/v2.0) | **2.0.0-beta.1** | **Beta.** It fixes the known issues listed below but hasn't been tested on every type of drive and storage controller yet |
 
 ## Features
 
