@@ -1,6 +1,6 @@
 # What changed in v2.0 (beta)
 
-> **Status:** 2.0.0-beta.1 is still in testing, but it should be fine. It passes the simulated-drive test suite (`make test`) and is not yet proven on production hardware. The stable release is **1.0.0** on the `main` branch.
+> **Status:** 2.0.0-beta.1 is a beta. It hasn't been tested on every type of drive and storage controller yet, so results on some hardware may differ. The stable release is **1.0.0** on the `main` branch.
 
 The `v2.0` branch is a fork of the 1.0.0 release, and every difference is in the git history. To see the exact changes:
 

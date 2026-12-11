@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [2.0.0-beta.1] - 2026-12-09
 
-**Still in testing, but it should be fine.** It passes the simulated-drive test suite and is not yet proven on production hardware.
+**Beta.** It hasn't been tested on every type of drive and storage controller yet, so results on some hardware may differ.
 
 ### Fixed
 

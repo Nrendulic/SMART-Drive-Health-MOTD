@@ -1,5 +1,5 @@
 #!/bin/bash
-# Version 2.0.0-beta.1 - still in testing, but should be fine: validated against simulated smartctl responses, not yet proven on production hardware.
+# Version 2.0.0-beta.1 (beta): not yet tested on every type of drive and storage controller.
 # Installs the SMART health MOTD script into /etc/update-motd.d.
 # Usage: sudo scripts/install-smart-motd.sh
 
@@ -10,7 +10,7 @@ TARGET="/etc/update-motd.d/90-smart-health"
 CACHE_PATH="/var/cache/smart-motd-status.txt"
 
 echo "=== SMART MOTD Installer (v2.0 beta) ==="
-echo "Note: v2.0 is still in testing but should be fine. The stable release is v1.0.0 on the main branch."
+echo "Note: v2.0 is a beta and has not been tested on every type of drive and storage controller. The stable release is v1.0.0 on the main branch."
 
 if [[ $EUID -ne 0 ]]; then
     echo "Error: Must run as root (sudo)."

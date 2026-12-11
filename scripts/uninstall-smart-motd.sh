@@ -1,5 +1,5 @@
 #!/bin/bash
-# Version 2.0.0-beta.1 - still in testing, but should be fine: validated against simulated smartctl responses, not yet proven on production hardware.
+# Version 2.0.0-beta.1 (beta): not yet tested on every type of drive and storage controller.
 # Uninstall script for SMART MOTD health check
 # Usage: sudo scripts/uninstall-smart-motd.sh
 

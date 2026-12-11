@@ -1,5 +1,5 @@
 #!/bin/bash
-# Version 2.0.0-beta.1 - still in testing, but should be fine: validated against simulated smartctl responses, not yet proven on production hardware.
+# Version 2.0.0-beta.1 (beta): not yet tested on every type of drive and storage controller.
 # Fork of v1.0.0 (main branch); changes are listed in CHANGELOG.md and docs/v2-changes.md.
 # /etc/update-motd.d/90-smart-health
 # SMART storage health MOTD with PASS/SUSPECT/FAIL/STANDBY/TIMEOUT labels

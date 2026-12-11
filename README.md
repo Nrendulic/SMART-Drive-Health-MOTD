@@ -6,7 +6,7 @@
 ![Platform](https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian-orange.svg)
 
 > [!NOTE]
-> **This is the `v2.0` branch: 2.0.0-beta.1, still in testing, but it should be fine.** It passes the simulated-drive test suite (`make test`) and is not yet proven on production hardware. The stable release is **1.0.0** on the [`main`](../../tree/main) branch. See [docs/v2-changes.md](docs/v2-changes.md) for what changed.
+> **This is the `v2.0` branch: 2.0.0-beta.1.** It fixes the known issues in 1.0.0 but hasn't been tested on every type of drive and storage controller yet, so results on some hardware may differ. The stable release is **1.0.0** on the [`main`](../../tree/main) branch. See [docs/v2-changes.md](docs/v2-changes.md) for what changed.
 
 Shows the SMART health of every drive on a Linux server each time you log in over SSH. It works through the dynamic MOTD (`/etc/update-motd.d`), so a failing or suspicious disk is visible the moment you connect.
 
@@ -35,7 +35,7 @@ Summary: ALERT: 1 failed, 0 timeout, 1 suspect, 1 standby
 | Branch | Version | Status |
 |---|---|---|
 | [`main`](../../tree/main) | **1.0.0** | Stable: the version running in production |
-| `v2.0` | **2.0.0-beta.1** | Still in testing, but it should be fine |
+| `v2.0` | **2.0.0-beta.1** | Beta: not yet tested on every type of drive and storage controller |
 
 ## Features
 
