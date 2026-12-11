@@ -26,7 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- A simulated-drive test suite (`make test`) using a mock `smartctl`, run in CI.
+- A test suite (`make test`) that runs against a mock `smartctl`, run in CI.
 
 ### Removed
 

@@ -124,7 +124,7 @@ Makefile                            install, uninstall, check, lint and test tar
 
 ```bash
 make lint     # ShellCheck
-make test     # simulated drives: no root or real disks needed
+make test     # runs against a mock smartctl: no root or real disks needed
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).

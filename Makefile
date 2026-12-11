@@ -12,7 +12,7 @@ help: ## Show available targets
 lint: ## Run ShellCheck on all scripts
 	shellcheck $(SHELL_FILES)
 
-test: ## Run the simulated-drive test suite (no root or disks needed)
+test: ## Run the test suite against a mock smartctl (no root or disks needed)
 	tests/run-tests.sh
 
 install: ## Install the MOTD script (run with sudo)

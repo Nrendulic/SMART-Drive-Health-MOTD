@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs classifyDevice/getModel from src/90-smart-health against simulated drives.
+# Runs classifyDevice/getModel from src/90-smart-health against a mock smartctl.
 # Usage: tests/run-tests.sh   (no root, no real disks needed)
 set -uo pipefail
 
